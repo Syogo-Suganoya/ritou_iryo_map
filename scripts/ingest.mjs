@@ -38,17 +38,37 @@ const geocache = existsSync(GEOCACHE_PATH)
   ? JSON.parse(readFileSync(GEOCACHE_PATH, "utf8"))
   : {};
 
-async function geocode(address) {
-  if (!address) return null;
-  if (address in geocache) return geocache[address];
+// 国土地理院の住所は「八丈島八丈町」「三宅島三宅村」のように島名が入る。
+// オープンデータ側の表記（島名なし）のままだと1件も見つからないため、検索時だけ補う
+const GSI_MUNICIPALITY = { 八丈町: "八丈島八丈町", 三宅村: "三宅島三宅村" };
+
+function toGsiAddress(address) {
+  for (const [name, gsiName] of Object.entries(GSI_MUNICIPALITY)) {
+    if (address.startsWith(`東京都${name}`)) return address.replace(name, gsiName);
+  }
+  return address;
+}
+
+// 番地・丁目まで一致したか。番地が見つからないと、APIは村や大字の代表点を返してくる
+// （例: 父島字清瀬 → 「東京都小笠原村父島」= 島の中ほどの地点）
+const isExactMatch = (title) => /[0-9０-９]/.test(title);
+
+async function geocode(rawAddress) {
+  if (!rawAddress) return null;
+  const address = toGsiAddress(rawAddress);
+  // title を持たない旧形式のキャッシュは精度を判定できないので取り直す
+  if (geocache[address]?.title) return geocache[address];
   const res = await fetch(
     `https://msearch.gsi.go.jp/address-search/AddressSearch?q=${encodeURIComponent(address)}`,
     { signal: AbortSignal.timeout(10000) }
   );
   const candidates = await res.json();
-  const coords = candidates?.[0]?.geometry?.coordinates;
-  const v = coords ? { lat: coords[1], lng: coords[0] } : null;
-  geocache[address] = v;
+  const hit = candidates?.[0];
+  const coords = hit?.geometry?.coordinates;
+  const v = coords
+    ? { lat: coords[1], lng: coords[0], title: hit.properties?.title ?? "" }
+    : null;
+  if (v) geocache[address] = v;
   await new Promise((r) => setTimeout(r, 150)); // 公共APIへの連続アクセスを抑制
   return v;
 }
@@ -81,6 +101,22 @@ const AREAS = [
   { slug: "hinohara",   name: "檜原村",   municipality: "檜原村",   code: "13307", subprefecture: "西多摩",     kind: "hekichi", lat: 35.7270, lng: 139.1490, transport: "路線バス（JR武蔵五日市駅から）／車", travel_note: "鉄道駅なし。バス 約25〜60分" },
   { slug: "okutama",    name: "奥多摩町", municipality: "奥多摩町", code: "13308", subprefecture: "西多摩",     kind: "hekichi", lat: 35.8090, lng: 139.0960, transport: "JR青梅線（奥多摩駅）／車", travel_note: "新宿から電車 約2時間" },
 ];
+
+// 住所に番地がなく、APIでは島全体の代表点しか返らない施設の集落の位置。
+// 国土地理院の地名検索で「清瀬」「元地」を引いた座標（建物の位置ではない）
+const SETTLEMENTS = [
+  { match: "小笠原村父島字清瀬", lat: 27.100689, lng: 142.197836 },
+  { match: "小笠原村母島字元地", lat: 26.641772, lng: 142.158878 },
+];
+
+// 1エリアに離れた島が複数ある場合の、島ごとの中心。
+// 母島は父島（エリア中心）から約50km離れ、30kmの確認で必ず外れてしまう
+const ISLAND_CENTERS = [
+  { match: "小笠原村母島", lat: 26.641772, lng: 142.158878 },
+];
+
+const centerOf = (f) =>
+  ISLAND_CENTERS.find((c) => f.address.includes(c.match)) ?? f.area;
 
 const byCode = new Map(AREAS.map((a) => [a.code, a]));
 
@@ -235,24 +271,23 @@ async function main() {
   }
   console.log(`診療・検査医療機関の一覧: ${clinicKept}/${clinicHits.length} 件が対象エリア`);
 
-  // ---- 3. ジオコーディング（エリア中心から30km超は誤判定としてフォールバック） ----
+  // ---- 3. ジオコーディング（島の中心から30km超は誤判定としてフォールバック） ----
+  // geocode_fallback = true は「番地まで特定できず、おおよその位置に置いている」の意味
   lines.push("");
-  let geocoded = 0;
-  let fallback = 0;
+  let exact = 0;
+  let approximate = 0;
   for (const f of facilities.values()) {
-    const g = await geocode(f.address);
-    if (g && haversineKm(g.lat, g.lng, f.area.lat, f.area.lng) <= 30) {
-      f.lat = g.lat;
-      f.lng = g.lng;
-      f.geocode_fallback = false;
-      geocoded++;
-    } else {
-      // 島の医療機関は貴重なので除外せずエリア中心に載せる
-      f.lat = f.area.lat;
-      f.lng = f.area.lng;
-      f.geocode_fallback = true;
-      fallback++;
-    }
+    const center = centerOf(f);
+    const settlement = SETTLEMENTS.find((p) => f.address.includes(p.match));
+    const g = settlement ? null : await geocode(f.address);
+    const valid = g && haversineKm(g.lat, g.lng, center.lat, center.lng) <= 30;
+    // 島の医療機関は貴重なので、見つからなくても除外せず島の中心に載せる
+    const point = settlement ?? (valid ? g : center);
+    f.lat = point.lat;
+    f.lng = point.lng;
+    f.geocode_fallback = !(valid && isExactMatch(g.title));
+    if (f.geocode_fallback) approximate++;
+    else exact++;
     lines.push(
       `INSERT INTO facilities (area_slug, name, address, lat, lng, phone, is_emergency, pediatric, maternity, testing, open_hours, geocode_fallback, source) VALUES (` +
         [
@@ -277,7 +312,7 @@ async function main() {
   writeFileSync(join(ROOT, "db", "init", "02_seed.sql"), lines.join("\n") + "\n");
   writeFileSync(GEOCACHE_PATH, JSON.stringify(geocache));
   console.log(
-    `\n医療機関 ${facilities.size} 件（ジオコーディング成功 ${geocoded} / フォールバック ${fallback}）→ db/init/02_seed.sql`
+    `\n医療機関 ${facilities.size} 件（番地まで特定 ${exact} / おおよその位置 ${approximate}）→ db/init/02_seed.sql`
   );
 }
 

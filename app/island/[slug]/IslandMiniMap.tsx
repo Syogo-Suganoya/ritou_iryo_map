@@ -18,6 +18,11 @@ const GSI_STYLE: maplibregl.StyleSpecification = {
   layers: [{ id: "gsi", type: "raster", source: "gsi" }],
 };
 
+// 医療機関ピンの色（救急=赤 / 診療所=青緑）。番地まで特定できない施設は白抜きにする
+const PIN_COLOR: maplibregl.ExpressionSpecification = [
+  "case", ["get", "is_emergency"], "#dc2626", "#0d9488",
+];
+
 export default function IslandMiniMap({
   center,
   facilities,
@@ -49,7 +54,11 @@ export default function IslandMiniMap({
           features: facilities.map((f) => ({
             type: "Feature",
             geometry: { type: "Point", coordinates: [f.lng, f.lat] },
-            properties: { name: f.name, is_emergency: f.is_emergency },
+            properties: {
+              name: f.name,
+              is_emergency: f.is_emergency,
+              approximate: f.geocode_fallback,
+            },
           })),
         },
       });
@@ -59,19 +68,22 @@ export default function IslandMiniMap({
         source: "facilities",
         paint: {
           "circle-radius": ["case", ["get", "is_emergency"], 9, 7],
-          "circle-color": ["case", ["get", "is_emergency"], "#dc2626", "#0d9488"],
+          "circle-color": ["case", ["get", "approximate"], "#ffffff", PIN_COLOR],
           "circle-opacity": 0.95,
-          "circle-stroke-width": 1.5,
-          "circle-stroke-color": "#ffffff",
+          "circle-stroke-width": ["case", ["get", "approximate"], 3, 1.5],
+          "circle-stroke-color": ["case", ["get", "approximate"], PIN_COLOR, "#ffffff"],
         },
       });
       map.on("click", "facilities-pin", (e) => {
         const f = e.features?.[0];
         if (!f) return;
-        const p = f.properties as { name: string; is_emergency: boolean };
+        const p = f.properties as { name: string; is_emergency: boolean; approximate: boolean };
         new maplibregl.Popup({ offset: 10 })
           .setLngLat(e.lngLat)
-          .setHTML(`<div style="font-weight:bold">${p.is_emergency ? "🚑 " : "🏥 "}${p.name}</div>`)
+          .setHTML(
+            `<div style="font-weight:bold">${p.is_emergency ? "🚑 " : "🏥 "}${p.name}</div>` +
+              (p.approximate ? `<div style="font-size:12px;color:#555">※おおよその位置です</div>` : "")
+          )
           .addTo(map);
       });
       if (facilities.length) {
