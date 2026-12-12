@@ -472,7 +472,8 @@ export default function Workbench() {
               </span>
             ))}
             <span className="w-full" style={{ color: "var(--text-parchment-muted)" }}>
-              道路の種類ごとの一律の速度で計算した目安です。一方通行・信号・渋滞・通行止めは含みません
+              道路の種類ごとの一律の速度で計算した目安です。一方通行・信号・渋滞・通行止めは含みません。
+              大島の南部診療所が未収録のため、島の南側は実際より長く出ます
             </span>
           </div>
         )}

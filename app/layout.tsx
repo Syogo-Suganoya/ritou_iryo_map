@@ -69,7 +69,7 @@ export default function RootLayout({
           className="text-center text-xs py-5 px-4 border-t"
           style={{ borderColor: "var(--ink-line)", color: "var(--text-parchment-muted)" }}
         >
-          データ出典: 東京都オープンデータAPI（東京都総務局・東京都保健医療局）/ 地図: 国土地理院 / ジオコーディング: 国土地理院API
+          データ出典: 東京都オープンデータAPI（東京都総務局・東京都保健医療局）・国土数値情報（道路データ・医療機関データ）（国土交通省）を加工して作成 / 地図: 国土地理院
           <br />
           ※医療機関の対応状況は「診療・検査医療機関の一覧」「救急医療機関一覧」掲載時点の情報です。受診の際は各医療機関・自治体に最新情報をご確認ください
           <br />

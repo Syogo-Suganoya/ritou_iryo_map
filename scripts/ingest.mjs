@@ -1,6 +1,7 @@
 // 東京都オープンデータAPIから島しょ・へき地の人口と医療機関を取得し、db/init/02_seed.sql を生成する
 // 使い方: npm run ingest → docker compose down -v && docker compose up -d で再投入
 import { writeFileSync, readFileSync, existsSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
@@ -102,13 +103,6 @@ const AREAS = [
   { slug: "okutama",    name: "奥多摩町", municipality: "奥多摩町", code: "13308", subprefecture: "西多摩",     kind: "hekichi", lat: 35.8090, lng: 139.0960, transport: "JR青梅線（奥多摩駅）／車", travel_note: "新宿から電車 約2時間" },
 ];
 
-// 住所に番地がなく、APIでは島全体の代表点しか返らない施設の集落の位置。
-// 国土地理院の地名検索で「清瀬」「元地」を引いた座標（建物の位置ではない）
-const SETTLEMENTS = [
-  { match: "小笠原村父島字清瀬", lat: 27.100689, lng: 142.197836 },
-  { match: "小笠原村母島字元地", lat: 26.641772, lng: 142.158878 },
-];
-
 // 1エリアに離れた島が複数ある場合の、島ごとの中心。
 // 母島は父島（エリア中心）から約50km離れ、30kmの確認で必ず外れてしまう
 const ISLAND_CENTERS = [
@@ -158,6 +152,43 @@ const normName = (name) =>
     .replaceAll(/[\s　]/g, "")
     .replace(/^(医療法人社団|医療法人財団|医療法人|社会医療法人社団|社会医療法人|公益財団法人|国民健康保険)/g, "")
     .replace(/国民健康保険/g, "");
+
+// ---------- 国土数値情報 医療機関データ（P04 2020年度版・CC BY 4.0） ----------
+// 地形図をもとに位置が決められていて（誤差25m）、番地のない住所でも建物の位置が分かるため、
+// 座標はこちらを優先する。診療の内容は古いので使わない
+const P04_URL = "https://nlftp.mlit.go.jp/ksj/gml/data/P04/P04-20/P04-20_13_GML.zip";
+const P04_CACHE = join(ROOT, "scripts", ".P04-20_13_GML.zip");
+
+// 建物の位置と言い切れない施設
+const P04_APPROXIMATE = new Set([
+  "ogasawara:母島診療所", // 座標が地名「元地」の点と一致している
+  "toshima:診療所", // OpenStreetMap の位置と約260mずれる
+  "mikurajima:直営御蔵島診療所", // OpenStreetMap の位置と約300mずれる
+]);
+
+// 「東京都御蔵島村国民健康保険直営…」と「御蔵島村国民健康保険直営…」のような差をなくす
+const locationKey = (area, name) =>
+  `${area.slug}:${normName(name).replace(/^東京都/, "").replace(area.municipality, "")}`;
+
+async function fetchBuildingPoints() {
+  if (!existsSync(P04_CACHE)) {
+    const res = await fetch(P04_URL, { signal: AbortSignal.timeout(60000) });
+    if (!res.ok) throw new Error(`医療機関データの取得に失敗しました（${res.status}）`);
+    writeFileSync(P04_CACHE, Buffer.from(await res.arrayBuffer()));
+  }
+  const json = execFileSync("unzip", ["-p", P04_CACHE, "*.geojson"], { maxBuffer: 64 * 1024 * 1024 });
+  const points = new Map();
+  for (const f of JSON.parse(json.toString("utf8")).features) {
+    const area = findArea({ address: s(f.properties["P04_003"]) });
+    if (!area || Number(f.properties["P04_001"]) === 3) continue; // 3: 歯科診療所
+    const [lng, lat] = f.geometry.coordinates;
+    points.set(locationKey(area, s(f.properties["P04_002"])), {
+      lat: Number(lat.toFixed(6)),
+      lng: Number(lng.toFixed(6)),
+    });
+  }
+  return points;
+}
 
 // 曜日別の診療時間列を「月・火・…」の診療曜日サマリに要約
 const DAYS = ["月", "火", "水", "木", "金", "土", "日"];
@@ -271,21 +302,26 @@ async function main() {
   }
   console.log(`診療・検査医療機関の一覧: ${clinicKept}/${clinicHits.length} 件が対象エリア`);
 
-  // ---- 3. ジオコーディング（島の中心から30km超は誤判定としてフォールバック） ----
-  // geocode_fallback = true は「番地まで特定できず、おおよその位置に置いている」の意味
+  // ---- 3. 位置を決める（国土数値情報の建物の位置 → なければ住所から変換） ----
+  // geocode_fallback = true は「建物や番地まで特定できず、おおよその位置に置いている」の意味
+  const buildingPoints = await fetchBuildingPoints();
   lines.push("");
   let exact = 0;
   let approximate = 0;
   for (const f of facilities.values()) {
     const center = centerOf(f);
-    const settlement = SETTLEMENTS.find((p) => f.address.includes(p.match));
-    const g = settlement ? null : await geocode(f.address);
+    const key = locationKey(f.area, f.name);
+    const building = buildingPoints.get(key);
+    const g = building ? null : await geocode(f.address);
     const valid = g && haversineKm(g.lat, g.lng, center.lat, center.lng) <= 30;
     // 島の医療機関は貴重なので、見つからなくても除外せず島の中心に載せる
-    const point = settlement ?? (valid ? g : center);
+    const point = building ?? (valid ? g : center);
     f.lat = point.lat;
     f.lng = point.lng;
-    f.geocode_fallback = !(valid && isExactMatch(g.title));
+    f.geocode_fallback = building
+      ? P04_APPROXIMATE.has(key)
+      : !(valid && isExactMatch(g.title));
+    if (!building) console.warn(`⚠ 建物の位置が見つからず住所から変換: ${f.name}`);
     if (f.geocode_fallback) approximate++;
     else exact++;
     lines.push(
@@ -312,7 +348,7 @@ async function main() {
   writeFileSync(join(ROOT, "db", "init", "02_seed.sql"), lines.join("\n") + "\n");
   writeFileSync(GEOCACHE_PATH, JSON.stringify(geocache));
   console.log(
-    `\n医療機関 ${facilities.size} 件（番地まで特定 ${exact} / おおよその位置 ${approximate}）→ db/init/02_seed.sql`
+    `\n医療機関 ${facilities.size} 件（位置を特定 ${exact} / おおよその位置 ${approximate}）→ db/init/02_seed.sql`
   );
 }
 

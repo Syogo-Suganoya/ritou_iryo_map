@@ -47,3 +47,6 @@ scripts/.geocache.json
 
 # 道路データのキャッシュ（npm run roads）
 scripts/roads/.cache/
+
+# 医療機関の位置データのキャッシュ（npm run ingest）
+scripts/.P04-20_13_GML.zip
