@@ -169,7 +169,7 @@ export default async function IslandPage({
         )}
         <IslandMiniMap center={{ lat: area.lat, lng: area.lng }} facilities={facilities} />
         <p className="text-xs" style={{ color: "var(--text-ink-muted)" }}>
-          出典: 救急医療機関一覧・診療・検査医療機関の一覧（東京都保健医療局）。「対応」は掲載時点の届出情報にもとづくもので、最新の診療体制は各医療機関にご確認ください。地図の白抜きのピンは、番地まで特定できず、おおよその位置に置いた施設です
+          出典: 救急医療機関一覧・診療・検査医療機関の一覧（東京都保健医療局）。「対応」は掲載時点の届出情報にもとづくもので、最新の診療体制は各医療機関にご確認ください。地図の白抜きのピンは、おおよその位置に置いた施設です
         </p>
       </div>
 

@@ -33,7 +33,7 @@ CREATE TABLE facilities (
   maternity        boolean NOT NULL DEFAULT false, -- 妊婦対応
   testing          boolean NOT NULL DEFAULT false, -- 検査対応
   open_hours       text NOT NULL DEFAULT '',
-  geocode_fallback boolean NOT NULL DEFAULT false, -- 番地まで特定できず、おおよその位置（大字・集落・島の中心）を使用
+  geocode_fallback boolean NOT NULL DEFAULT false, -- 建物や番地まで特定できず、おおよその位置を使用
   source           text NOT NULL DEFAULT ''
 );
 
