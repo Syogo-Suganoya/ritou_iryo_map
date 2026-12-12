@@ -20,7 +20,8 @@
 | `app/components/Workbench.tsx` | `/` のクライアント本体。タブ切替（地図/人口対比/優先エリア）・地図・詳細パネルをまとめて持つ |
 | `app/components/AreaDetailPanel.tsx` | 地図タブでエリアを選択したときにその場で開く詳細パネル（`/island/[slug]` と共通のFacilityTableを使用） |
 | `lib/` | DB接続（`db.ts` の `getDb()`。ローカルは`DATABASE_URL`のPool、Cloudflare Workers上はHyperdriveへクエリごとに`Client`を張る。**接続をリクエストを跨いで使い回すとWorkersが例外を出すため、Poolに戻さないこと**）・ギャップレベル定義と理由文生成（`gap.ts`）・距離計算（`geo.ts`） |
-| `wrangler.jsonc` / `open-next.config.ts` | Cloudflare Workers へのデプロイ設定（[DEPLOY.md](DEPLOY.md) 参照） |
+| `wrangler.jsonc` / `open-next.config.ts` | Cloudflare Workers へのデプロイ設定 |
+| `db/Dockerfile` | ローカルDBのイメージ（PostgreSQL 16 + PostGIS + pgRouting） |
 | `db/init/` | スキーマ+ビュー（手書き）とシード（`ingest` で自動生成） |
 | `scripts/ingest.mjs` | オープンデータ取り込みスクリプト（島マスタの静的定義もここ） |
 | `scripts/roads/` | 道路の所要時間の事前計算（PostGIS + pgRouting の作業用DBと `build.mjs`） |
@@ -67,9 +68,13 @@ docker compose --profile roads down   # 終わったら止める
   父島と母島のように道路がつながっていない島は、別々の項目にする
 - 実行時に「おおよその位置」の警告が出た医療機関は、建物の位置に直してから使う
 
-## 既存DBの更新
+## ローカルDBの作り直し
 
-`db/init/` は新しいDBにしか効かない。動いているDBは `db/migrations/` のSQLを番号順に流す。
+`db/init/` は新しいDBにしか効かない。スキーマやシード、DBのイメージ（`db/Dockerfile`）が変わったら、ボリュームごと作り直す。
+
+```bash
+docker compose down -v && docker compose up -d --build
+```
 
 ## Lint / 型チェック
 

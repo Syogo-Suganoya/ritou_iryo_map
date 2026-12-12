@@ -64,6 +64,14 @@ export type AreaGap = {
   priority_rank: string | number;
 };
 
+// 画面で使う列だけを取り出す（facilities.location は検索用で、画面には渡さない）
+export const FACILITY_COLUMNS = [
+  "id", "area_slug", "name", "address", "lat", "lng", "phone", "is_emergency", "pediatric",
+  "maternity", "testing", "open_hours", "geocode_fallback", "source",
+]
+  .map((c) => `f.${c}`)
+  .join(", ");
+
 export type Facility = {
   id: number;
   area_slug: string;

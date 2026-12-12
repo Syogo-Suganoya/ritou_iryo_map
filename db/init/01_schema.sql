@@ -1,5 +1,7 @@
 -- 島しょ・へき地医療アクセス可視化マップ スキーマ
 
+CREATE EXTENSION IF NOT EXISTS postgis;
+
 -- 対象エリア（島しょ9町村＋西多摩へき地2町村）
 CREATE TABLE areas (
   slug               text PRIMARY KEY,   -- oshima, hachijo, ogasawara など
@@ -34,10 +36,14 @@ CREATE TABLE facilities (
   testing          boolean NOT NULL DEFAULT false, -- 検査対応
   open_hours       text NOT NULL DEFAULT '',
   geocode_fallback boolean NOT NULL DEFAULT false, -- 建物や番地まで特定できず、おおよその位置を使用
-  source           text NOT NULL DEFAULT ''
+  source           text NOT NULL DEFAULT '',
+  -- 距離の検索用。lat / lng から自動で作られる
+  location         geography(Point, 4326)
+    GENERATED ALWAYS AS (ST_SetSRID(ST_MakePoint(lng, lat), 4326)::geography) STORED
 );
 
 CREATE INDEX facilities_area_idx ON facilities (area_slug);
+CREATE INDEX facilities_location_idx ON facilities USING gist (location);
 
 -- 医療アクセスギャップ指標（＝医療孤立度）
 -- gap_score = 基幹病院（都立広尾病院）までの距離km

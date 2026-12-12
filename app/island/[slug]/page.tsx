@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/lib/db";
-import { LEVELS, gapLevel, type AreaGap, type Facility } from "@/lib/gap";
+import { FACILITY_COLUMNS, LEVELS, gapLevel, type AreaGap, type Facility } from "@/lib/gap";
 import IslandMiniMap from "./IslandMiniMap";
 import DistanceRuler from "../../components/DistanceRuler";
 
@@ -24,7 +24,7 @@ export default async function IslandPage({
   if (!area) notFound();
 
   const { rows: facilities } = await db.query<Facility>(
-    `SELECT * FROM facilities WHERE area_slug = $1 ORDER BY is_emergency DESC, name`,
+    `SELECT ${FACILITY_COLUMNS} FROM facilities f WHERE f.area_slug = $1 ORDER BY f.is_emergency DESC, f.name`,
     [slug]
   );
 
