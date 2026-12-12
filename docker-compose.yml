@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgres:16-alpine
+    build: ./db
     container_name: ritou-db
     environment:
       POSTGRES_USER: ritou
@@ -20,7 +20,7 @@ services:
   # 道路網の事前計算用（npm run roads）。アプリからは使わない。作り直せるのでボリュームは持たない
   roads-db:
     profiles: ["roads"]
-    build: ./scripts/roads
+    build: ./db
     container_name: ritou-roads-db
     environment:
       POSTGRES_USER: ritou

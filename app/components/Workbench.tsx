@@ -22,6 +22,7 @@ import {
   type Facility,
 } from "@/lib/gap";
 import { ROAD_AREAS, ROAD_ATTRIBUTION, ROAD_BANDS, ROAD_UNREACHABLE } from "@/lib/roads";
+import { NEARBY_RADIUS_KM, type NearbyFacility } from "@/lib/nearby";
 import AreaDetailPanel from "./AreaDetailPanel";
 
 const GSI_STYLE: maplibregl.StyleSpecification = {
@@ -85,6 +86,12 @@ export default function Workbench() {
   const [view, setView] = useState("izu");
   const [tab, setTab] = useState<Tab>("map");
   const [showRoads, setShowRoads] = useState(false);
+  // 「近い医療機関を探す」: オンの間は、地図のクリックを地点の指定として扱う
+  const [picking, setPicking] = useState(false);
+  const pickingRef = useRef(false);
+  const [origin, setOrigin] = useState<{ lat: number; lng: number } | null>(null);
+  const [nearby, setNearby] = useState<NearbyFacility[] | null>(null);
+  const [nearbyError, setNearbyError] = useState<string | null>(null);
   const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
   // 一覧に戻ったとき、どれを見ていたかを示し続けるために直前の選択を覚えておく
   const [lastSlug, setLastSlug] = useState<string | null>(null);
@@ -195,7 +202,43 @@ export default function Workbench() {
         },
       });
 
+      // 選んだ地点と、近い医療機関までの直線
+      map.addSource("nearby", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      });
+      map.addLayer(
+        {
+          id: "nearby-line",
+          type: "line",
+          source: "nearby",
+          filter: ["==", ["geometry-type"], "LineString"],
+          paint: { "line-color": "#334155", "line-width": 1.5, "line-dasharray": [3, 2] },
+        },
+        "facilities-pin"
+      );
+      map.addLayer({
+        id: "nearby-origin",
+        type: "circle",
+        source: "nearby",
+        filter: ["==", ["geometry-type"], "Point"],
+        paint: {
+          "circle-radius": 6,
+          "circle-color": "#334155",
+          "circle-stroke-width": 2,
+          "circle-stroke-color": "#ffffff",
+        },
+      });
+      map.on("click", (e) => {
+        if (!pickingRef.current) return;
+        const p = e.lngLat.wrap();
+        setNearby(null);
+        setNearbyError(null);
+        setOrigin({ lat: p.lat, lng: p.lng });
+      });
+
       map.on("click", "islands-bubble", (e) => {
+        if (pickingRef.current) return;
         const pins = map.queryRenderedFeatures(e.point, { layers: ["facilities-pin"] });
         if (pins.length) return;
         const f = e.features?.[0];
@@ -208,6 +251,7 @@ export default function Workbench() {
         setTab("map");
       });
       map.on("click", "facilities-pin", (e) => {
+        if (pickingRef.current) return;
         const f = e.features?.[0];
         if (!f) return;
         const p = f.properties as Record<string, string | boolean>;
@@ -320,6 +364,7 @@ export default function Workbench() {
         "islands-bubble" // 円・ピン・島名より下に敷く
       );
       map.on("click", id, (e) => {
+        if (pickingRef.current) return;
         // 円やピンの上では、そちらのクリックを優先する
         if (map.queryRenderedFeatures(e.point, { layers: ["islands-bubble", "facilities-pin"] }).length) return;
         const p = e.features?.[0]?.properties as { minutes?: number; facility?: string } | undefined;
@@ -337,6 +382,54 @@ export default function Workbench() {
       });
     }
   }, [showRoads, mapReady]);
+
+  // 地点が選ばれたら、近い医療機関をDB（PostGIS）に問い合わせる
+  useEffect(() => {
+    if (!origin) return;
+    const abort = new AbortController();
+    fetch(`/api/nearby?lat=${origin.lat}&lng=${origin.lng}`, { signal: abort.signal })
+      .then((r) => r.json())
+      .then((d) => (d.error ? setNearbyError(d.error) : setNearby(d.facilities)))
+      .catch(() => {
+        if (!abort.signal.aborted) setNearbyError("近い医療機関を検索できませんでした");
+      });
+    return () => abort.abort(); // 続けて別の地点を選んだら、前の結果は捨てる
+  }, [origin]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    map.getSource<maplibregl.GeoJSONSource>("nearby")?.setData({
+      type: "FeatureCollection",
+      features: origin
+        ? [
+            {
+              type: "Feature",
+              properties: {},
+              geometry: { type: "Point", coordinates: [origin.lng, origin.lat] },
+            },
+            ...(nearby ?? []).map((f) => ({
+              type: "Feature" as const,
+              properties: {},
+              geometry: {
+                type: "LineString" as const,
+                coordinates: [[origin.lng, origin.lat], [f.lng, f.lat]],
+              },
+            })),
+          ]
+        : [],
+    });
+  }, [origin, nearby, mapReady]);
+
+  function togglePicking() {
+    const next = !picking;
+    setPicking(next);
+    pickingRef.current = next;
+    popupRef.current?.remove();
+    setOrigin(null);
+    setNearby(null);
+    setNearbyError(null);
+  }
 
   function toggleRoads() {
     const next = !showRoads;
@@ -430,9 +523,21 @@ export default function Workbench() {
             ※小笠原は本土から約1,000km南
           </span>
           <button
+            onClick={togglePicking}
+            aria-pressed={picking}
+            className="border px-3 py-1 text-sm font-bold sm:ml-auto"
+            style={
+              picking
+                ? { background: "var(--accent-bright)", color: "var(--ink)", borderColor: "var(--accent-bright)" }
+                : { color: "var(--text-parchment-muted)", borderColor: "var(--ink-line-strong)" }
+            }
+          >
+            近い医療機関を探す
+          </button>
+          <button
             onClick={toggleRoads}
             aria-pressed={showRoads}
-            className="border px-3 py-1 text-sm font-bold sm:ml-auto"
+            className="border px-3 py-1 text-sm font-bold"
             style={
               showRoads
                 ? { background: "var(--accent-bright)", color: "var(--ink)", borderColor: "var(--accent-bright)" }
@@ -462,6 +567,33 @@ export default function Workbench() {
             白抜き: おおよその位置
           </span>
         </div>
+        {picking && (
+          <div className="text-xs panel-ink px-3 py-2 space-y-1" aria-live="polite">
+            {!origin && <p>地図を押すと、その地点から{NEARBY_RADIUS_KM}km以内の医療機関を近い順に表示します</p>}
+            {origin && !nearby && !nearbyError && <p>検索しています…</p>}
+            {nearbyError && <p style={{ color: "var(--danger)" }}>{nearbyError}</p>}
+            {nearby?.length === 0 && <p>{NEARBY_RADIUS_KM}km以内に医療機関はありません</p>}
+            {nearby && nearby.length > 0 && (
+              <>
+                <ol className="flex flex-wrap gap-x-5 gap-y-1">
+                  {nearby.map((f, i) => (
+                    <li key={f.id}>
+                      {i + 1}. <span className="font-bold">{f.name}</span>
+                      {f.is_emergency && "（救急）"}{" "}
+                      <span className="font-data">
+                        {f.geocode_fallback && "約"}
+                        {f.distance_km.toFixed(1)}km
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+                <p style={{ color: "var(--text-parchment-muted)" }}>
+                  直線距離です。海をはさむ場合もそのまま測っています
+                </p>
+              </>
+            )}
+          </div>
+        )}
         {showRoads && (
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs panel-ink px-3 py-2">
             <span className="font-bold">最寄りの医療機関まで車で</span>

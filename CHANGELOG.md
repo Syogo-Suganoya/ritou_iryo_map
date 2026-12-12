@@ -6,6 +6,7 @@
 
 ### 追加
 
+- 地図で選んだ地点から、50km以内の医療機関を近い順に探せるようになりました。「近い医療機関を探す」ボタンを押してから地図を選びます
 - 大島の道路を、最寄りの医療機関まで車で何分かかるかで色分けできるようになりました。地図の「道路の所要時間（大島）」ボタンで切り替えます
 - 正確な位置を確かめられていない医療機関（利島・御蔵島・母島）を、白抜きのピンで見分けられるようになりました
 
@@ -18,10 +19,21 @@
 ### 公開するときの作業
 
 - 医療機関の位置は、本番のDBに `db/migrations/002_use_building_points.sql` を流すと反映されます（001の内容も含みます）
+- 「近い医療機関を探す」を使うには、公開の前に `db/migrations/003_add_postgis_location.sql` を流します
 
 ### 分かっている問題
 
 - 大島の南部診療所が載っていないため、道路の所要時間は島の南側で実際より長く出ます
+
+### 参考にした資料
+
+考え方を参考にしました。コードは流用していません。
+
+| 参考にした点 | 種類 | 資料 | リポジトリ |
+| :--- | :--- | :--- | :--- |
+| 国土数値情報の道路データから道路網を作り、所要時間を計算する流れ | スライド | [国土数値情報 道路データで作る、全国対応の到達圏・経路探索 Web アプリ](https://www.docswell.com/s/shi-works/Z1Q66P-2026-11-28-132622) | [shiwaku/ksj-route-search-api](https://github.com/shiwaku/ksj-route-search-api) |
+| PostGIS での空間検索とインデックスの使い方 | スライド | [PostGISの上流から下流まで](https://docs.google.com/presentation/d/1xiOs4VQewtfTmnJ6u8RswFYDMlU4kYkN8uT5w9OH6ds/edit)（PostgreSQL Conference Japan 2026） | [Kanahiro/jpug-pgcon2026-postgisserver](https://github.com/Kanahiro/jpug-pgcon2026-postgisserver) |
+| 位置情報の扱い方の基礎 | 本 | 『現場のプロがわかりやすく教える位置情報エンジニア養成講座』（2023年、ISBN 978-4-7980-6892-3） | [Kanahiro/location-tech-sample-v1](https://github.com/Kanahiro/location-tech-sample-v1) |
 
 ## 2026-08-23 初版
 
