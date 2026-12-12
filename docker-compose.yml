@@ -17,5 +17,25 @@ services:
       timeout: 3s
       retries: 10
 
+  # 道路網の事前計算用（npm run roads）。アプリからは使わない。作り直せるのでボリュームは持たない
+  roads-db:
+    profiles: ["roads"]
+    build: ./scripts/roads
+    container_name: ritou-roads-db
+    environment:
+      POSTGRES_USER: ritou
+      POSTGRES_PASSWORD: ritou
+      POSTGRES_DB: ritou
+    ports:
+      - "5437:5432"
+    volumes:
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # 初期化中の一時サーバーはTCPを開かないため、-h で本起動を待つ
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ritou -d ritou"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
 volumes:
   ritou-pgdata:

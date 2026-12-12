@@ -23,6 +23,8 @@
 | `wrangler.jsonc` / `open-next.config.ts` | Cloudflare Workers へのデプロイ設定（[DEPLOY.md](DEPLOY.md) 参照） |
 | `db/init/` | スキーマ+ビュー（手書き）とシード（`ingest` で自動生成） |
 | `scripts/ingest.mjs` | オープンデータ取り込みスクリプト（島マスタの静的定義もここ） |
+| `scripts/roads/` | 道路の所要時間の事前計算（PostGIS + pgRouting の作業用DBと `build.mjs`） |
+| `public/roads/` | 上記の計算結果（自動生成。手で編集しない） |
 | `scripts/architecture.py` | READMEのアーキテクチャ図（`docs/*.png`）の生成スクリプト |
 | `.github/workflows/deploy.yml` | CI（lint/型/ビルド）と main への push で走るCD |
 
@@ -52,6 +54,18 @@ ingest実行時に自治体×ソース別の件数サマリが表示されるの
 - **番地まで当たったとは限らない**: 国土地理院APIは番地が見つからないと、村や大字の代表点を返す。
   返ってきた住所名に数字がなければ `geocode_fallback=true`（おおよその位置）にする
 - **島名の補完**: 八丈町・三宅村は「八丈島八丈町」「三宅島三宅村」としないと見つからない（`GSI_MUNICIPALITY`）
+
+## 道路の所要時間の再計算
+
+```bash
+npm run roads                         # 作業用DB（ポート5437）を起動し、public/roads/ を作り直す
+docker compose --profile roads down   # 終わったら止める
+```
+
+- 作業用DBは起動時に `db/init/` の医療機関を読み込む。`ingest` で位置が変わったら、いったん止めてから流し直す
+- 島を増やすときは、`scripts/roads/build.mjs` と `lib/roads.ts` の `ROAD_AREAS` の両方に足す。
+  父島と母島のように道路がつながっていない島は、別々の項目にする
+- 実行時に「おおよその位置」の警告が出た医療機関は、建物の位置に直してから使う
 
 ## 既存DBの更新
 
