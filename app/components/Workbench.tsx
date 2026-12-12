@@ -23,6 +23,7 @@ import {
 } from "@/lib/gap";
 import { ROAD_AREAS, ROAD_ATTRIBUTION, ROAD_BANDS, ROAD_UNREACHABLE } from "@/lib/roads";
 import { NEARBY_RADIUS_KM, type NearbyFacility } from "@/lib/nearby";
+import { facilityPopupHtml } from "@/lib/popup";
 import AreaDetailPanel from "./AreaDetailPanel";
 
 const GSI_STYLE: maplibregl.StyleSpecification = {
@@ -83,7 +84,8 @@ export default function Workbench() {
   const [facilities, setFacilities] = useState<Facility[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [mapReady, setMapReady] = useState(0);
-  const [view, setView] = useState("izu");
+  // 今見ている表示エリア。道路の表示などで別の場所へ移ったら null
+  const [view, setView] = useState<string | null>("izu");
   const [tab, setTab] = useState<Tab>("map");
   const [showRoads, setShowRoads] = useState(false);
   // 「近い医療機関を探す」: オンの間は、地図のクリックを地点の指定として扱う
@@ -132,6 +134,7 @@ export default function Workbench() {
   function selectArea(slug: string) {
     setSelectedSlug(slug);
     setLastSlug(slug);
+    setView(null);
   }
 
   function selectTab(t: Tab) {
@@ -254,21 +257,11 @@ export default function Workbench() {
         if (pickingRef.current) return;
         const f = e.features?.[0];
         if (!f) return;
-        const p = f.properties as Record<string, string | boolean>;
+        const p = f.properties as Parameters<typeof facilityPopupHtml>[0];
         popupRef.current?.remove();
         popupRef.current = new maplibregl.Popup({ offset: 10 })
           .setLngLat(e.lngLat)
-          .setHTML(
-            `<div style="font-weight:bold">${p.is_emergency ? "🚑 " : "🏥 "}${p.name}</div>` +
-              `<div style="font-size:12px;color:#555">${p.address}</div>` +
-              (p.phone ? `<div style="font-size:12px;color:#555">☎ ${p.phone}</div>` : "") +
-              (p.is_emergency
-                ? `<div style="font-size:12px;color:#dc2626">救急告示医療機関</div>`
-                : "") +
-              (p.approximate
-                ? `<div style="font-size:12px;color:#555">※おおよその位置です</div>`
-                : "")
-          )
+          .setHTML(facilityPopupHtml(p))
           .addTo(map);
       });
       for (const layer of ["islands-bubble", "facilities-pin"]) {
@@ -330,9 +323,15 @@ export default function Workbench() {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
-    const v = VIEWS.find((v) => v.key === view);
-    if (v) map.fitBounds(v.bounds, { padding: 40, duration: 800 });
-  }, [view, mapReady]);
+    map.fitBounds(VIEWS[0].bounds, { padding: 40, duration: 800 });
+  }, [mapReady]);
+
+  // 同じエリアをもう一度押したときも、元の表示範囲に戻す
+  function goView(key: string) {
+    setView(key);
+    const v = VIEWS.find((v) => v.key === key);
+    if (v) mapRef.current?.fitBounds(v.bounds, { padding: 40, duration: 800 });
+  }
 
   // 道路の所要時間。ファイルが大きいので、初めて表示したときに読み込む
   useEffect(() => {
@@ -374,9 +373,9 @@ export default function Workbench() {
           .setLngLat(e.lngLat)
           .setHTML(
             p.minutes == null
-              ? `<div style="font-weight:bold">${ROAD_UNREACHABLE.label}</div>`
-              : `<div style="font-weight:bold">車で約${Math.max(1, Math.round(p.minutes))}分</div>` +
-                  `<div style="font-size:12px;color:#555">最寄り: ${p.facility}</div>`
+              ? `<div class="map-popup map-popup-title">${ROAD_UNREACHABLE.label}</div>`
+              : `<div class="map-popup"><div class="map-popup-title">車で約${Math.max(1, Math.round(p.minutes))}分</div>` +
+                  `最寄り: ${p.facility}</div>`
           )
           .addTo(map);
       });
@@ -436,7 +435,10 @@ export default function Workbench() {
     setShowRoads(next);
     popupRef.current?.remove();
     // 初期表示の縮尺では道路が見えないので、対象の島まで寄せる
-    if (next) mapRef.current?.fitBounds(ROAD_AREAS[0].bounds, { padding: 30, duration: 800 });
+    if (next) {
+      setView(null);
+      mapRef.current?.fitBounds(ROAD_AREAS[0].bounds, { padding: 30, duration: 800 });
+    }
   }
 
   // 一覧・地図ピンからの選択でマップを注視点に寄せる
@@ -504,48 +506,24 @@ export default function Workbench() {
 
       {/* 地図タブ：常時マウントし、非表示時はCSSで隠すのみ（WebGLコンテキストを保持） */}
       <div className={tab === "map" ? "space-y-3" : "hidden"}>
-        <div className="flex flex-wrap items-center gap-2">
-          {VIEWS.map((v) => (
-            <button
-              key={v.key}
-              onClick={() => setView(v.key)}
-              className="border px-3 py-1 text-sm font-bold eyebrow"
-              style={
-                view === v.key
-                  ? { background: "var(--accent-bright)", color: "var(--ink)", borderColor: "var(--accent-bright)" }
-                  : { color: "var(--text-parchment-muted)", borderColor: "var(--ink-line-strong)" }
-              }
-            >
-              {v.label}
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 panel-ink px-3 py-2">
+          <div className="segmented" role="group" aria-label="地図の表示エリア">
+            {VIEWS.map((v) => (
+              <button key={v.key} onClick={() => goView(v.key)} aria-pressed={view === v.key}>
+                {v.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-x-6">
+            <button role="switch" aria-checked={picking} onClick={togglePicking} className="map-switch">
+              <span className="map-switch-track" />
+              近い医療機関を探す
             </button>
-          ))}
-          <span className="text-xs ml-1" style={{ color: "var(--text-parchment-muted)" }}>
-            ※小笠原は本土から約1,000km南
-          </span>
-          <button
-            onClick={togglePicking}
-            aria-pressed={picking}
-            className="border px-3 py-1 text-sm font-bold sm:ml-auto"
-            style={
-              picking
-                ? { background: "var(--accent-bright)", color: "var(--ink)", borderColor: "var(--accent-bright)" }
-                : { color: "var(--text-parchment-muted)", borderColor: "var(--ink-line-strong)" }
-            }
-          >
-            近い医療機関を探す
-          </button>
-          <button
-            onClick={toggleRoads}
-            aria-pressed={showRoads}
-            className="border px-3 py-1 text-sm font-bold"
-            style={
-              showRoads
-                ? { background: "var(--accent-bright)", color: "var(--ink)", borderColor: "var(--accent-bright)" }
-                : { color: "var(--text-parchment-muted)", borderColor: "var(--ink-line-strong)" }
-            }
-          >
-            道路の所要時間（{ROAD_AREAS.map((a) => a.label).join("・")}）
-          </button>
+            <button role="switch" aria-checked={showRoads} onClick={toggleRoads} className="map-switch">
+              <span className="map-switch-track" />
+              道路の所要時間（{ROAD_AREAS.map((a) => a.label).join("・")}）
+            </button>
+          </div>
         </div>
         <div className="flex flex-wrap gap-4 text-xs panel-ink px-3 py-2">
           {LEGEND_ORDER.map((l) => (
@@ -567,33 +545,6 @@ export default function Workbench() {
             白抜き: おおよその位置
           </span>
         </div>
-        {picking && (
-          <div className="text-xs panel-ink px-3 py-2 space-y-1" aria-live="polite">
-            {!origin && <p>地図を押すと、その地点から{NEARBY_RADIUS_KM}km以内の医療機関を近い順に表示します</p>}
-            {origin && !nearby && !nearbyError && <p>検索しています…</p>}
-            {nearbyError && <p style={{ color: "var(--danger)" }}>{nearbyError}</p>}
-            {nearby?.length === 0 && <p>{NEARBY_RADIUS_KM}km以内に医療機関はありません</p>}
-            {nearby && nearby.length > 0 && (
-              <>
-                <ol className="flex flex-wrap gap-x-5 gap-y-1">
-                  {nearby.map((f, i) => (
-                    <li key={f.id}>
-                      {i + 1}. <span className="font-bold">{f.name}</span>
-                      {f.is_emergency && "（救急）"}{" "}
-                      <span className="font-data">
-                        {f.geocode_fallback && "約"}
-                        {f.distance_km.toFixed(1)}km
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-                <p style={{ color: "var(--text-parchment-muted)" }}>
-                  直線距離です。海をはさむ場合もそのまま測っています
-                </p>
-              </>
-            )}
-          </div>
-        )}
         {showRoads && (
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs panel-ink px-3 py-2">
             <span className="font-bold">最寄りの医療機関まで車で</span>
@@ -610,11 +561,41 @@ export default function Workbench() {
           </div>
         )}
         <div className="grid lg:grid-cols-5 gap-4">
-          <div
-            ref={containerRef}
-            className="lg:col-span-3 h-[420px] lg:h-[600px] overflow-hidden border"
-            style={{ borderColor: "var(--ink-line)" }}
-          />
+          <div className="relative lg:col-span-3">
+            <div
+              ref={containerRef}
+              className="h-[420px] lg:h-[600px] overflow-hidden border"
+              style={{ borderColor: "var(--ink-line)" }}
+            />
+            {/* 地図を押すたびに地図の位置がずれないよう、結果は地図に重ねて出す */}
+            {picking && (
+              <div className="absolute top-2 left-2 right-14 sm:right-auto sm:max-w-sm text-sm panel px-3 py-2 space-y-1 shadow-lg" aria-live="polite">
+                {!origin && <p>地図を押すと、その地点から{NEARBY_RADIUS_KM}km以内の医療機関を近い順に表示します</p>}
+                {origin && !nearby && !nearbyError && <p>検索しています…</p>}
+                {nearbyError && <p style={{ color: "var(--danger)" }}>{nearbyError}</p>}
+                {nearby?.length === 0 && <p>{NEARBY_RADIUS_KM}km以内に医療機関はありません</p>}
+                {nearby && nearby.length > 0 && (
+                  <>
+                    <ol className="space-y-1">
+                      {nearby.map((f, i) => (
+                        <li key={f.id} className="leading-snug">
+                          {i + 1}. <span className="font-bold">{f.name}</span>
+                          {f.is_emergency && "（救急）"}{" "}
+                          <span className="font-data">
+                            {f.geocode_fallback && "約"}
+                            {f.distance_km.toFixed(1)}km
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                    <p className="text-xs" style={{ color: "var(--text-ink-muted)" }}>
+                      直線距離です。海をはさむ場合もそのまま測っています
+                    </p>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
           {/* 一覧と詳細は排他表示。詳細を一覧の下に積むと、選んでも画面外に出てしまうため */}
           <div
             ref={sideRef}
@@ -624,6 +605,7 @@ export default function Workbench() {
             <AreaDetailPanel
               area={selectedArea}
               facilities={facilities.filter((f) => f.area_slug === selectedArea.slug)}
+              allFacilities={facilities}
               onClose={() => setSelectedSlug(null)}
             />
           ) : (
@@ -784,7 +766,7 @@ export default function Workbench() {
       )}
 
       <p className="text-xs text-center" style={{ color: "var(--text-parchment-muted)" }}>
-        ランキングやマップ上の島をクリックすると、右側が医療機関一覧・移動手段・距離定規に切り替わります
+        ランキングやマップ上の島をクリックすると、右側が最寄りの医療機関・距離・医療機関一覧に切り替わります
       </p>
     </div>
   );

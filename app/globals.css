@@ -146,3 +146,65 @@ h1, h2, h3 {
     linear-gradient(90deg, var(--ink-line) 1px, transparent 1px);
   background-size: 64px 64px;
 }
+
+/* 地図のバルーン。MapLibreの既定では文字色を継承し、白地に紺地用の薄い文字が乗ってしまう */
+.maplibregl-popup-content {
+  padding: 0.75rem 2.25rem 0.75rem 0.875rem;
+  color: var(--text-ink);
+  font-family: var(--font-body);
+}
+.maplibregl-popup-close-button {
+  width: 2rem;
+  height: 2rem;
+  font-size: 1.25rem;
+  line-height: 1;
+  color: var(--text-ink);
+}
+.map-popup { font-size: 0.8125rem; line-height: 1.6; }
+.map-popup-title { font-size: 0.9375rem; font-weight: 700; line-height: 1.4; margin: 0.25rem 0; }
+.map-popup-note { color: var(--text-ink-muted); }
+
+/* 地図の上の操作: 表示エリア（どれか1つ）と、機能のオン・オフ */
+.segmented { display: inline-flex; border: 1px solid var(--ink-line-strong); }
+.segmented button {
+  min-height: 2.5rem;
+  padding: 0 1rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--text-parchment);
+}
+.segmented button + button { border-left: 1px solid var(--ink-line-strong); }
+.segmented button:hover { background: var(--ink-3); }
+.segmented button[aria-pressed="true"] { background: var(--accent-bright); color: var(--ink); }
+
+.map-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.5rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--text-parchment);
+}
+.map-switch:hover { color: #fff; }
+.map-switch-track {
+  flex: none;
+  width: 2.25rem;
+  height: 1.25rem;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--ink);
+  border: 1px solid var(--text-parchment-muted);
+  transition: background-color 0.15s;
+}
+.map-switch-track::after {
+  content: "";
+  display: block;
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: 999px;
+  background: var(--text-parchment);
+  transition: transform 0.15s;
+}
+.map-switch[aria-checked="true"] .map-switch-track { background: var(--accent-bright); border-color: var(--accent-bright); }
+.map-switch[aria-checked="true"] .map-switch-track::after { transform: translateX(1rem); }

@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import maplibregl from "maplibre-gl";
 import type { Facility } from "@/lib/gap";
+import { facilityPopupHtml } from "@/lib/popup";
 
 const GSI_STYLE: maplibregl.StyleSpecification = {
   version: 8,
@@ -80,10 +81,7 @@ export default function IslandMiniMap({
         const p = f.properties as { name: string; is_emergency: boolean; approximate: boolean };
         new maplibregl.Popup({ offset: 10 })
           .setLngLat(e.lngLat)
-          .setHTML(
-            `<div style="font-weight:bold">${p.is_emergency ? "🚑 " : "🏥 "}${p.name}</div>` +
-              (p.approximate ? `<div style="font-size:12px;color:#555">※おおよその位置です</div>` : "")
-          )
+          .setHTML(facilityPopupHtml(p))
           .addTo(map);
       });
       if (facilities.length) {

@@ -2,16 +2,19 @@ import Link from "next/link";
 import { LEVELS, gapLevel, type AreaGap, type Facility } from "@/lib/gap";
 import DistanceRuler from "./DistanceRuler";
 import FacilityTable from "./FacilityTable";
+import NearestFacility from "./NearestFacility";
 
 // 一覧から選んだエリアの詳細を、ページ遷移せずその場で開くパネル。
 // 全施設・ミニマップまで見たい場合のみ /island/[slug] の詳細ページに誘導する。
 export default function AreaDetailPanel({
   area,
   facilities,
+  allFacilities,
   onClose,
 }: {
   area: AreaGap;
   facilities: Facility[];
+  allFacilities: Facility[]; // 最寄りの救急はほかのエリアにもあるため、全件から探す
   onClose?: () => void;
 }) {
   const lv = LEVELS[gapLevel(Number(area.gap_score))];
@@ -42,7 +45,7 @@ export default function AreaDetailPanel({
         <span className={`chip shrink-0 ${lv.badge}`}>{lv.label}</span>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+      <div className="grid grid-cols-3 gap-2 text-center">
         <div className="p-2" style={{ background: "var(--parchment-deep)" }}>
           <div className="text-[10px]" style={{ color: "var(--text-ink-muted)" }}>人口</div>
           <div className="text-base font-bold font-data">{area.population.toLocaleString()}人</div>
@@ -60,10 +63,10 @@ export default function AreaDetailPanel({
             {Number(area.gap_score)}
           </div>
         </div>
-        <div className="p-2" style={{ background: "var(--parchment-deep)" }}>
-          <div className="text-[10px]" style={{ color: "var(--text-ink-muted)" }}>本土への交通</div>
-          <div className="text-xs font-bold pt-1">{area.transport}</div>
-        </div>
+      </div>
+
+      <div className="hairline-t pt-3">
+        <NearestFacility area={area} facilities={allFacilities} />
       </div>
 
       <div className="hairline-t pt-3">

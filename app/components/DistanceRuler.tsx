@@ -30,31 +30,34 @@ export default function DistanceRuler({
 
   return (
     <div className="w-full select-none">
-      <div className="eyebrow mb-1" style={{ color: lineColor }}>
-        {label}
+      <div className="text-xs mb-1" style={{ color: lineColor }}>
+        {label}（km）
       </div>
-      <svg viewBox="0 0 100 22" preserveAspectRatio="none" className="w-full h-7 overflow-visible">
-        <line x1="0" y1="16" x2="100" y2="16" stroke={lineColor} strokeWidth="0.5" />
+      {/* 幅に合わせてSVGを伸ばすと数字が横に潰れるため、目盛りと文字はHTMLで置く */}
+      <div className="relative h-14 font-data">
+        <div
+          className="absolute top-0 text-base font-bold whitespace-nowrap"
+          // 端に寄っても、はみ出さないように自分の幅の分だけ戻す
+          style={{ left: `${x}%`, transform: `translateX(-${x}%)`, color: textColor }}
+        >
+          約{Math.round(km).toLocaleString()}km
+        </div>
+        <div className="absolute inset-x-0 top-8 border-t" style={{ borderColor: lineColor }} />
         {TICKS_KM.map((t) => (
-          <g key={t}>
-            <line x1={pos(t)} y1="12.5" x2={pos(t)} y2="16" stroke={lineColor} strokeWidth="0.5" />
-            <text
-              x={pos(t)}
-              y="10.5"
-              fontSize="4.6"
-              textAnchor="middle"
-              fill={lineColor}
-              className="font-data"
+          <div key={t}>
+            <div className="absolute top-8 h-1.5 border-l" style={{ left: `${pos(t)}%`, borderColor: lineColor }} />
+            <div
+              className={`absolute top-10 text-xs ${t === MIN_KM ? "" : "-translate-x-1/2"}`}
+              style={{ left: `${pos(t)}%`, color: lineColor }}
             >
-              {t}
-            </text>
-          </g>
+              {t.toLocaleString()}
+            </div>
+          </div>
         ))}
-        <line x1={x} y1="4" x2={x} y2="16" stroke={markColor} strokeWidth="1" />
-        <circle cx={x} cy="16" r="2.1" fill={markColor} stroke={tone === "light" ? "var(--parchment)" : "var(--ink-2)"} strokeWidth="0.8" />
-      </svg>
-      <div className="font-data text-sm font-bold mt-0.5" style={{ color: textColor }}>
-        約{Math.round(km).toLocaleString()}km
+        <div
+          className="absolute top-8 w-3 h-3 rounded-full -translate-x-1/2 -translate-y-1/2"
+          style={{ left: `${x}%`, background: markColor }}
+        />
       </div>
     </div>
   );

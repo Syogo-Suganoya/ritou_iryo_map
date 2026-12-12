@@ -4,6 +4,7 @@ import { getDb } from "@/lib/db";
 import { FACILITY_COLUMNS, LEVELS, gapLevel, type AreaGap, type Facility } from "@/lib/gap";
 import IslandMiniMap from "./IslandMiniMap";
 import DistanceRuler from "../../components/DistanceRuler";
+import NearestFacility from "../../components/NearestFacility";
 
 export const metadata = { title: "島別詳細 | 島しょ・へき地医療アクセスマップ" };
 
@@ -23,10 +24,11 @@ export default async function IslandPage({
   const area = rows[0];
   if (!area) notFound();
 
-  const { rows: facilities } = await db.query<Facility>(
-    `SELECT ${FACILITY_COLUMNS} FROM facilities f WHERE f.area_slug = $1 ORDER BY f.is_emergency DESC, f.name`,
-    [slug]
+  // 最寄りの救急はほかのエリアにもあるため、全件を取ってから絞る
+  const { rows: allFacilities } = await db.query<Facility>(
+    `SELECT ${FACILITY_COLUMNS} FROM facilities f ORDER BY f.is_emergency DESC, f.name`
   );
+  const facilities = allFacilities.filter((f) => f.area_slug === slug);
 
   const lv = LEVELS[gapLevel(Number(area.gap_score))];
   const distKm = Number(area.distance_to_hub_km);
@@ -100,12 +102,14 @@ export default async function IslandPage({
           </p>
         </div>
         <div className="panel p-6 space-y-3">
-          <h2 className="font-bold">本土への移動手段</h2>
-          <p className="text-sm">{area.transport}</p>
-          {area.travel_note && <p className="text-xs" style={{ color: "var(--text-ink-muted)" }}>{area.travel_note}</p>}
+          <NearestFacility area={area} facilities={allFacilities} />
           <div className="hairline-t pt-3">
             <DistanceRuler km={distKm} tone="light" color={lv.color} label="基幹病院（都立広尾病院）まで直線" />
           </div>
+          <p className="text-xs" style={{ color: "var(--text-ink-muted)" }}>
+            本土への移動手段: {area.transport}
+            {area.travel_note && `（${area.travel_note}）`}
+          </p>
           {area.kind === "island" && (
             <p className="text-xs" style={{ color: "var(--text-ink-muted)" }}>
               急患時はヘリコプター等による東京消防庁・自衛隊の救急搬送体制があります
