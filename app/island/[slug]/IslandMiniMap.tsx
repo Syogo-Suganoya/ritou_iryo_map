@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import maplibregl from "maplibre-gl";
 import type { Facility } from "@/lib/gap";
+import { addFacilityPins } from "@/lib/pins";
 import { facilityPopupHtml } from "@/lib/popup";
 
 const GSI_STYLE: maplibregl.StyleSpecification = {
@@ -18,11 +19,6 @@ const GSI_STYLE: maplibregl.StyleSpecification = {
   },
   layers: [{ id: "gsi", type: "raster", source: "gsi" }],
 };
-
-// 医療機関ピンの色（救急=赤 / 診療所=青緑）。番地まで特定できない施設は白抜きにする
-const PIN_COLOR: maplibregl.ExpressionSpecification = [
-  "case", ["get", "is_emergency"], "#dc2626", "#0d9488",
-];
 
 export default function IslandMiniMap({
   center,
@@ -63,18 +59,7 @@ export default function IslandMiniMap({
           })),
         },
       });
-      map.addLayer({
-        id: "facilities-pin",
-        type: "circle",
-        source: "facilities",
-        paint: {
-          "circle-radius": ["case", ["get", "is_emergency"], 9, 7],
-          "circle-color": ["case", ["get", "approximate"], "#ffffff", PIN_COLOR],
-          "circle-opacity": 0.95,
-          "circle-stroke-width": ["case", ["get", "approximate"], 3, 1.5],
-          "circle-stroke-color": ["case", ["get", "approximate"], PIN_COLOR, "#ffffff"],
-        },
-      });
+      addFacilityPins(map, "facilities");
       map.on("click", "facilities-pin", (e) => {
         const f = e.features?.[0];
         if (!f) return;

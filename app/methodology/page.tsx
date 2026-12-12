@@ -1,13 +1,13 @@
 import Link from "next/link";
 
-export const metadata = { title: "スコアの算出方法とデータについて | 島しょ・へき地医療アクセス海図" };
+export const metadata = { title: "優先度の決め方とデータについて | 島しょ・へき地医療アクセス海図" };
 
 export default function MethodologyPage() {
   return (
-    <div className="space-y-6 max-w-3xl">
+    <div className="space-y-6 max-w-3xl mx-auto">
       <div>
         <Link href="/#map" className="text-sm underline" style={{ color: "var(--accent-bright)" }}>
-          ← 地図に戻る
+          地図に戻る
         </Link>
       </div>
 
@@ -15,7 +15,7 @@ export default function MethodologyPage() {
         <p className="eyebrow" style={{ color: "var(--accent-bright)" }}>
           METHODOLOGY
         </p>
-        <h1 className="text-2xl sm:text-3xl font-extrabold">スコアの算出方法とデータについて</h1>
+        <h1 className="text-2xl sm:text-3xl font-extrabold">優先度の決め方とデータについて</h1>
       </div>
 
       <div className="panel p-6">
@@ -28,7 +28,7 @@ export default function MethodologyPage() {
             後者は発熱外来の届出情報のため、小児・妊婦・検査の対応状況は掲載時点のものです
           </li>
           <li>
-            ギャップスコア = 基幹病院（都立広尾病院）までの直線距離 ×
+            優先度と深刻度: 次の値が大きいエリアほど上位・深刻としています。基幹病院（都立広尾病院）までの直線距離 ×
             救急補正（救急告示医療機関なし ×1.5）× 医療機能補正（小児・妊婦対応なし 各×1.2、医療機関ゼロ ×2）
           </li>
           <li>
@@ -42,7 +42,7 @@ export default function MethodologyPage() {
             道路の所要時間（大島のみ）:
             「国土数値情報（道路データ）」（国土交通省）を加工して作成。このサイトに載せている医療機関のうち、最寄りまでの最短時間を道路ごとに計算しています。
             速度は国道35km/h・都道府県道30km/h・市区町村道20km/hの一律で、一方通行・信号・渋滞・通行止めは含みません。
-            徒歩道・石段・庭園路と建設中の道路は除いています。大島の南部診療所が載っていないため、島の南側は実際より長く出ます。ギャップスコアには使っていません
+            徒歩道・石段・庭園路と建設中の道路は除いています。大島の南部診療所が載っていないため、島の南側は実際より長く出ます。優先度には使っていません
           </li>
         </ul>
       </div>

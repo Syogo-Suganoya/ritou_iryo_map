@@ -99,6 +99,7 @@ export function gapReasons(a: AreaGap): string[] {
   if (emergency === 0) reasons.push("救急告示医療機関なし");
   if (Number(a.pediatric_count) === 0) reasons.push("小児対応なし");
   if (Number(a.maternity_count) === 0) reasons.push("妊婦対応なし");
-  reasons.push(`基幹病院まで直線 約${Math.round(Number(a.distance_to_hub_km))}km`);
+  // 距離は画面の距離定規に出しているので、ほかに理由がないときだけ書く
+  if (!reasons.length) reasons.push(`基幹病院まで直線 約${Math.round(Number(a.distance_to_hub_km))}km`);
   return reasons;
 }

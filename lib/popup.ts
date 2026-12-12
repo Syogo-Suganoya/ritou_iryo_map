@@ -11,7 +11,7 @@ export function facilityPopupHtml(p: {
 }): string {
   return (
     `<div class="map-popup">` +
-    (p.is_emergency ? `<span class="chip chip-critical">救急告示医療機関</span>` : "") +
+    (p.is_emergency ? `<span class="chip chip-emergency">救急告示医療機関</span>` : "") +
     `<div class="map-popup-title">${escapeHtml(p.name)}</div>` +
     (p.address ? `<div>${escapeHtml(p.address)}</div>` : "") +
     (p.phone ? `<div>電話 <span class="font-data">${escapeHtml(p.phone)}</span></div>` : "") +

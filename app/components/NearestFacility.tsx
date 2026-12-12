@@ -17,9 +17,11 @@ function findNearest(area: AreaGap, facilities: Facility[]): Nearest | null {
 export default function NearestFacility({
   area,
   facilities,
+  compact = false,
 }: {
   area: AreaGap;
   facilities: Facility[]; // 全エリア分
+  compact?: boolean; // トップの右側用。注記を見出しに含めて短くする
 }) {
   const nearest = findNearest(area, facilities);
   const emergency = findNearest(area, facilities.filter((f) => f.is_emergency));
@@ -33,7 +35,12 @@ export default function NearestFacility({
 
   return (
     <div className="space-y-2">
-      <h4 className="text-sm font-bold">最寄りの医療機関への交通</h4>
+      <h4 className="font-bold">
+        最寄りの医療機関への交通
+        {compact && (
+          <span className="text-xs font-normal" style={{ color: "var(--text-ink-muted)" }}>（役場付近から）</span>
+        )}
+      </h4>
       <dl className="space-y-2">
         {rows.map(({ label, item }) => {
           if (!item) return null;
@@ -41,12 +48,12 @@ export default function NearestFacility({
           const sameArea = facility.area_slug === area.slug;
           const bySea = !sameArea && area.kind === "island";
           return (
-            <div key={label} className="p-3" style={{ background: "var(--parchment-deep)" }}>
-              <dt className="text-xs" style={{ color: "var(--text-ink-muted)" }}>{label}</dt>
+            <div key={label} className={compact ? "px-3 py-1.5 flex gap-3" : "px-3 py-2"} style={{ background: "var(--parchment-deep)" }}>
+              <dt className={compact ? "text-xs w-18 shrink-0 pt-1" : "text-xs"} style={{ color: "var(--text-ink-muted)" }}>{label}</dt>
               <dd>
-                <div className="text-sm font-bold">
+                <div className="font-bold">
                   {facility.is_emergency && (
-                    <span className="chip chip-critical mr-1.5 align-middle">救急</span>
+                    <span className="chip chip-emergency mr-1.5 align-middle">救急</span>
                   )}
                   {facility.name}
                 </div>
@@ -63,9 +70,11 @@ export default function NearestFacility({
           );
         })}
       </dl>
-      <p className="text-xs" style={{ color: "var(--text-ink-muted)" }}>
-        役場付近からの距離です。このサイトに載せている医療機関の中で探しています
-      </p>
+      {!compact && (
+        <p className="text-xs" style={{ color: "var(--text-ink-muted)" }}>
+          役場付近からの距離です。このサイトに載せている医療機関の中で探しています
+        </p>
+      )}
     </div>
   );
 }
