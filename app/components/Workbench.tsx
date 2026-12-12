@@ -48,6 +48,11 @@ const CIRCLE_COLOR: maplibregl.ExpressionSpecification = [
   "#94a3b8",
 ];
 
+// 医療機関ピンの色（救急=赤 / 診療所=青緑）。番地まで特定できない施設は白抜きにする
+const PIN_COLOR: maplibregl.ExpressionSpecification = [
+  "case", ["get", "is_emergency"], "#dc2626", "#0d9488",
+];
+
 const VIEWS: { key: string; label: string; bounds: [number, number, number, number] }[] = [
   { key: "izu", label: "伊豆諸島", bounds: [138.8, 32.2, 140.1, 34.95] },
   { key: "ogasawara", label: "小笠原", bounds: [141.9, 26.5, 142.4, 27.3] },
@@ -171,10 +176,10 @@ export default function Workbench() {
         minzoom: 8.5,
         paint: {
           "circle-radius": ["case", ["get", "is_emergency"], 8, 6],
-          "circle-color": ["case", ["get", "is_emergency"], "#dc2626", "#0d9488"],
+          "circle-color": ["case", ["get", "approximate"], "#ffffff", PIN_COLOR],
           "circle-opacity": 0.95,
-          "circle-stroke-width": 1.5,
-          "circle-stroke-color": "#ffffff",
+          "circle-stroke-width": ["case", ["get", "approximate"], 3, 1.5],
+          "circle-stroke-color": ["case", ["get", "approximate"], PIN_COLOR, "#ffffff"],
         },
       });
 
@@ -203,6 +208,9 @@ export default function Workbench() {
               (p.phone ? `<div style="font-size:12px;color:#555">☎ ${p.phone}</div>` : "") +
               (p.is_emergency
                 ? `<div style="font-size:12px;color:#dc2626">救急告示医療機関</div>`
+                : "") +
+              (p.approximate
+                ? `<div style="font-size:12px;color:#555">※おおよその位置です</div>`
                 : "")
           )
           .addTo(map);
@@ -257,6 +265,7 @@ export default function Workbench() {
           address: f.address,
           phone: f.phone,
           is_emergency: f.is_emergency,
+          approximate: f.geocode_fallback,
         },
       })),
     });
@@ -367,6 +376,10 @@ export default function Workbench() {
           <span className="flex items-center gap-1.5">
             <span className="inline-block w-2.5 h-2.5" style={{ backgroundColor: "#0d9488" }} />
             診療所等
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="inline-block w-2.5 h-2.5 bg-white" style={{ border: "2px solid #0d9488" }} />
+            白抜き: おおよその位置
           </span>
         </div>
         <div className="grid lg:grid-cols-5 gap-4">
