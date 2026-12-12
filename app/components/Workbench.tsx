@@ -21,6 +21,7 @@ import {
   type AreaGap,
   type Facility,
 } from "@/lib/gap";
+import { ROAD_AREAS, ROAD_ATTRIBUTION, ROAD_BANDS, ROAD_UNREACHABLE } from "@/lib/roads";
 import AreaDetailPanel from "./AreaDetailPanel";
 
 const GSI_STYLE: maplibregl.StyleSpecification = {
@@ -53,6 +54,16 @@ const PIN_COLOR: maplibregl.ExpressionSpecification = [
   "case", ["get", "is_emergency"], "#dc2626", "#0d9488",
 ];
 
+// 道路の色: 最寄りの医療機関までの分数を10分刻みで塗り分け、分数がない道は灰色にする
+const ROAD_COLOR: maplibregl.ExpressionSpecification = [
+  "case",
+  ["!", ["has", "minutes"]], ROAD_UNREACHABLE.color,
+  ["<", ["get", "minutes"], ROAD_BANDS[0].max], ROAD_BANDS[0].color,
+  ["<", ["get", "minutes"], ROAD_BANDS[1].max], ROAD_BANDS[1].color,
+  ["<", ["get", "minutes"], ROAD_BANDS[2].max], ROAD_BANDS[2].color,
+  ROAD_BANDS[3].color,
+];
+
 const VIEWS: { key: string; label: string; bounds: [number, number, number, number] }[] = [
   { key: "izu", label: "伊豆諸島", bounds: [138.8, 32.2, 140.1, 34.95] },
   { key: "ogasawara", label: "小笠原", bounds: [141.9, 26.5, 142.4, 27.3] },
@@ -73,6 +84,7 @@ export default function Workbench() {
   const [mapReady, setMapReady] = useState(0);
   const [view, setView] = useState("izu");
   const [tab, setTab] = useState<Tab>("map");
+  const [showRoads, setShowRoads] = useState(false);
   const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
   // 一覧に戻ったとき、どれを見ていたかを示し続けるために直前の選択を覚えておく
   const [lastSlug, setLastSlug] = useState<string | null>(null);
@@ -278,6 +290,62 @@ export default function Workbench() {
     if (v) map.fitBounds(v.bounds, { padding: 40, duration: 800 });
   }, [view, mapReady]);
 
+  // 道路の所要時間。ファイルが大きいので、初めて表示したときに読み込む
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    for (const area of ROAD_AREAS) {
+      const id = `roads-${area.id}`;
+      if (map.getLayer(id)) {
+        map.setLayoutProperty(id, "visibility", showRoads ? "visible" : "none");
+        continue;
+      }
+      if (!showRoads) continue;
+      map.addSource(id, {
+        type: "geojson",
+        data: `/roads/${area.id}.json`,
+        attribution: ROAD_ATTRIBUTION,
+      });
+      map.addLayer(
+        {
+          id,
+          type: "line",
+          source: id,
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: {
+            "line-color": ROAD_COLOR,
+            "line-width": ["interpolate", ["linear"], ["zoom"], 9, 0.8, 12, 2, 16, 5],
+          },
+        },
+        "islands-bubble" // 円・ピン・島名より下に敷く
+      );
+      map.on("click", id, (e) => {
+        // 円やピンの上では、そちらのクリックを優先する
+        if (map.queryRenderedFeatures(e.point, { layers: ["islands-bubble", "facilities-pin"] }).length) return;
+        const p = e.features?.[0]?.properties as { minutes?: number; facility?: string } | undefined;
+        if (!p) return;
+        popupRef.current?.remove();
+        popupRef.current = new maplibregl.Popup({ offset: 6 })
+          .setLngLat(e.lngLat)
+          .setHTML(
+            p.minutes == null
+              ? `<div style="font-weight:bold">${ROAD_UNREACHABLE.label}</div>`
+              : `<div style="font-weight:bold">車で約${Math.max(1, Math.round(p.minutes))}分</div>` +
+                  `<div style="font-size:12px;color:#555">最寄り: ${p.facility}</div>`
+          )
+          .addTo(map);
+      });
+    }
+  }, [showRoads, mapReady]);
+
+  function toggleRoads() {
+    const next = !showRoads;
+    setShowRoads(next);
+    popupRef.current?.remove();
+    // 初期表示の縮尺では道路が見えないので、対象の島まで寄せる
+    if (next) mapRef.current?.fitBounds(ROAD_AREAS[0].bounds, { padding: 30, duration: 800 });
+  }
+
   // 一覧・地図ピンからの選択でマップを注視点に寄せる
   useEffect(() => {
     const map = mapRef.current;
@@ -361,6 +429,18 @@ export default function Workbench() {
           <span className="text-xs ml-1" style={{ color: "var(--text-parchment-muted)" }}>
             ※小笠原は本土から約1,000km南
           </span>
+          <button
+            onClick={toggleRoads}
+            aria-pressed={showRoads}
+            className="border px-3 py-1 text-sm font-bold sm:ml-auto"
+            style={
+              showRoads
+                ? { background: "var(--accent-bright)", color: "var(--ink)", borderColor: "var(--accent-bright)" }
+                : { color: "var(--text-parchment-muted)", borderColor: "var(--ink-line-strong)" }
+            }
+          >
+            道路の所要時間（{ROAD_AREAS.map((a) => a.label).join("・")}）
+          </button>
         </div>
         <div className="flex flex-wrap gap-4 text-xs panel-ink px-3 py-2">
           {LEGEND_ORDER.map((l) => (
@@ -382,6 +462,20 @@ export default function Workbench() {
             白抜き: おおよその位置
           </span>
         </div>
+        {showRoads && (
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs panel-ink px-3 py-2">
+            <span className="font-bold">最寄りの医療機関まで車で</span>
+            {[...ROAD_BANDS, ROAD_UNREACHABLE].map((b) => (
+              <span key={b.label} className="flex items-center gap-1.5">
+                <span className="inline-block w-4 h-1" style={{ backgroundColor: b.color }} />
+                {b.label}
+              </span>
+            ))}
+            <span className="w-full" style={{ color: "var(--text-parchment-muted)" }}>
+              道路の種類ごとの一律の速度で計算した目安です。一方通行・信号・渋滞・通行止めは含みません
+            </span>
+          </div>
+        )}
         <div className="grid lg:grid-cols-5 gap-4">
           <div
             ref={containerRef}
